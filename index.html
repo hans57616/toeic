@@ -132,6 +132,7 @@ nav button[aria-selected="true"] { background: var(--red); color: var(--paper); 
   border: 1.5px solid var(--red); color: var(--red);
   display: grid; place-items: center; font-size: .8rem; font-weight: 600;
 }
+.opt .om { display: block; margin-top: 2px; font-size: .85rem; color: var(--soft); }
 .opt.correct { background: var(--good-bg); border-color: var(--good); }
 .opt.correct .bubble { background: var(--good); border-color: var(--good); color: var(--paper); }
 .opt.wrong { background: var(--bad-bg); }
@@ -284,6 +285,19 @@ const DAYS = {
 };
 
 const MARKS = ["①", "②", "③", "④"];
+const OM01 = [
+  ["지원자들", "지원(서), 신청 · 사물", "가전제품", "지원하다 · 동사"],
+  ["충족시켰다 (meet)", "가입했다", "참석했다", "도착했다 · 자동사"],
+  ["인상적인 · 대상을 꾸밈", "감명받은 · 사람의 감정", "인상 · 명사", "감명을 주다 · 동사"],
+  ["허용된 · 행위에 씀", "자격이 있는", "~할 능력이 있는 (capable of)", "~할 수 있는 (able to do)"],
+  ["자격을 얻다 · 동사", "자격 · 명사", "자격 있는 · 형용사", "자격을 얻다 · 3인칭 동사"],
+  ["하나의 · 자음 소리 앞", "하나의 · 모음 소리 앞", "많은 · 불가산명사 앞", "~중 일부 · 뒤에 the/복수 필요"],
+  ["~위에, ~에 관해", "~을 위해", "~에 대한 (confidence in)", "~에서"],
+  ["~이 없다 · 타동사", "틀린 형태 · lack은 of 없이", "틀린 형태 · 명사 lack", "틀린 형태"],
+  ["~에게, ~로", "~와 (associated with)", "~에 의해", "~로부터"],
+  ["관리하다 · 동사", "관리의 · 형용사", "관리상 · 부사", "관리하다 · 3인칭 동사"]
+];
+if (DAYS["01"]) DAYS["01"].blanks.forEach((b, i) => { if (OM01[i]) b.om = OM01[i]; });
 const $ = s => document.querySelector(s);
 const DAY_KEYS = Object.keys(DAYS).sort();
 let day = DAY_KEYS[0];
@@ -408,7 +422,7 @@ function renderMeaning() {
   q.opts.forEach((o, k) => {
     let cls = "opt";
     if (st.pick !== null) { if (k === q.a) cls += " correct"; else if (k === st.pick) cls += " wrong"; }
-    html += '<button class="' + cls + '" data-k="' + k + '"' + (st.pick !== null ? ' disabled' : '') + '><span class="bubble">' + MARKS[k] + '</span><span>' + esc(en ? o.m : o.w) + '</span></button>';
+    html += '<button class="' + cls + '" data-k="' + k + '"' + (st.pick !== null ? ' disabled' : '') + '><span class="bubble">' + MARKS[k] + '</span><span>' + esc(en ? o.m : o.w) + (st.pick !== null ? '<span class="om">' + esc(en ? o.w : o.m) + '</span>' : '') + '</span></button>';
   });
   html += '</div>';
   if (st.pick !== null) {
@@ -438,7 +452,7 @@ function renderBlank() {
   b.o.forEach((o, k) => {
     let cls = "opt";
     if (st.pick !== null) { if (k === b.a) cls += " correct"; else if (k === st.pick) cls += " wrong"; }
-    html += '<button class="' + cls + '" data-k="' + k + '"' + (st.pick !== null ? ' disabled' : '') + '><span class="bubble">' + MARKS[k] + '</span><span>' + esc(o) + '</span></button>';
+    html += '<button class="' + cls + '" data-k="' + k + '"' + (st.pick !== null ? ' disabled' : '') + '><span class="bubble">' + MARKS[k] + '</span><span>' + esc(o) + (st.pick !== null && b.om ? '<span class="om">' + esc(b.om[k]) + '</span>' : '') + '</span></button>';
   });
   html += '</div>';
   if (st.pick !== null) {
