@@ -165,6 +165,17 @@ nav button[aria-selected="true"] { background: var(--red); color: var(--paper); 
 footer { margin-top: 36px; font-size: .8rem; color: var(--soft); text-align: center; }
 footer button { border: 0; background: none; color: var(--soft); text-decoration: underline; font-size: .8rem; }
 
+[hidden] { display: none !important; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 0; }
+.modes button { padding: 10px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--paper); font-weight: 600; color: var(--soft); }
+.modes button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--sheet); }
+#myNav { grid-template-columns: repeat(3, 1fr); }
+.add-box { display: grid; gap: 8px; margin-bottom: 18px; }
+.add-box input, .search { font: inherit; color: var(--ink); background: var(--paper); border: 1.5px solid var(--line); border-radius: 8px; padding: 11px 12px; width: 100%; }
+.add-box input:focus, .search:focus { outline: none; border-color: var(--red); }
+.search { flex: 1; min-width: 0; padding: 7px 10px; }
+.list-bar .muted { align-self: center; color: var(--soft); font-size: .85rem; white-space: nowrap; }
+.list .note { display: block; font-size: .8rem; color: var(--soft); opacity: .85; }
 @media (prefers-reduced-motion: reduce) { .flip-in { animation: none; } .bar span { transition: none; } }
 </style>
 </head>
@@ -181,15 +192,30 @@ footer button { border: 0; background: none; color: var(--soft); text-decoration
     </label>
   </header>
 
+  <div class="modes">
+    <button data-mode="book" aria-pressed="true">기출 보카</button>
+    <button data-mode="my" aria-pressed="false">내 단어장</button>
+  </div>
+
+  <div id="bookUI">
   <div class="meter"><div class="bar"><span id="barFill"></span></div><span id="meterTxt"></span></div>
 
-  <nav role="tablist">
+  <nav role="tablist" id="bookNav">
     <button role="tab" data-tab="all" aria-selected="false">전체</button>
     <button role="tab" data-tab="cards" aria-selected="true">카드</button>
     <button role="tab" data-tab="meaning" aria-selected="false">뜻 고르기</button>
     <button role="tab" data-tab="blank" aria-selected="false">빈칸 문제</button>
     <button role="tab" data-tab="checked" aria-selected="false">체크 단어</button>
   </nav>
+  </div>
+
+  <div id="myUI" hidden>
+    <nav role="tablist" id="myNav">
+      <button role="tab" data-my="add" aria-selected="true">추가·목록</button>
+      <button role="tab" data-my="cards" aria-selected="false">카드</button>
+      <button role="tab" data-my="quiz" aria-selected="false">뜻 고르기</button>
+    </nav>
+  </div>
 
   <main id="view"></main>
 
@@ -522,8 +548,147 @@ function renderChecked() {
   v.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { markKnown(b.dataset.w); renderChecked(); });
 }
 
+/* ---------- my words ---------- */
+let mode = "book", myTab = "add", myQ = "";
+const MYKEY = "toeic-voca:my";
+function loadMy() { try { return JSON.parse(localStorage.getItem(MYKEY) || "[]"); } catch (e) { return []; } }
+function saveMy() { try { localStorage.setItem(MYKEY, JSON.stringify(my)); } catch (e) {} }
+let my = loadMy();
+
+function setMode(m) {
+  mode = m; st = {};
+  try { localStorage.setItem("toeic-voca:mode", m); } catch (e) {}
+  document.querySelectorAll(".modes button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
+  $("#bookUI").hidden = m !== "book";
+  $("#myUI").hidden = m !== "my";
+  $("#daySel").parentElement.hidden = m !== "book";
+  document.querySelector("footer").hidden = m !== "book";
+  if (m === "book") $("#subtitle").textContent = "해커스 토익 기출 보카 · " + DAYS[day].title;
+  render();
+}
+
+function renderMy() {
+  document.querySelectorAll("#myNav button").forEach(b => b.setAttribute("aria-selected", b.dataset.my === myTab));
+  $("#subtitle").textContent = "문제 풀다 모르는 단어 · " + my.length + "개";
+  ({ add: renderMyAdd, cards: renderMyCards, quiz: renderMyQuiz })[myTab]();
+}
+
+function renderMyAdd() {
+  const v = $("#view");
+  v.innerHTML =
+    '<div class="add-box">' +
+      '<input id="inW" placeholder="모르는 단어 (예: reimburse)" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+      '<input id="inM" placeholder="뜻 (예: 상환하다)" autocomplete="off">' +
+      '<input id="inN" placeholder="메모 (선택) · 나온 문장, 문제 번호 등" autocomplete="off">' +
+      '<button class="btn primary" id="addBtn">추가</button>' +
+    '</div>' +
+    (my.length ? '<div class="list-bar"><input id="search" class="search" placeholder="내 단어 검색" autocomplete="off" value="' + esc(myQ) + '"><span class="muted" id="myCount"></span></div>' : '') +
+    '<div id="myList"></div>';
+  const add = () => {
+    const w = $("#inW").value.trim(), m = $("#inM").value.trim(), n = $("#inN").value.trim();
+    if (!w) { $("#inW").focus(); return; }
+    if (!m) { $("#inM").focus(); return; }
+    const dup = my.find(x => x.w.toLowerCase() === w.toLowerCase());
+    if (dup) { dup.m = m; if (n) dup.note = n; dup.known = false; }
+    else my.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), w: w, m: m, note: n, known: false, t: Date.now() });
+    saveMy(); myQ = ""; renderMy(); $("#inW").focus();
+  };
+  $("#addBtn").onclick = add;
+  $("#inW").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("#inM").focus(); } };
+  $("#inM").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } };
+  $("#inN").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } };
+  if ($("#search")) $("#search").oninput = e => { myQ = e.target.value; drawMyList(); };
+  drawMyList();
+}
+
+function drawMyList() {
+  const box = $("#myList");
+  const q = myQ.trim().toLowerCase();
+  const list = my.slice().reverse().filter(x => !q || x.w.toLowerCase().includes(q) || x.m.toLowerCase().includes(q) || (x.note || "").toLowerCase().includes(q));
+  if ($("#myCount")) $("#myCount").textContent = my.length + "개 · 외움 " + my.filter(x => x.known).length;
+  if (!list.length) {
+    box.innerHTML = '<p class="empty">' + (my.length ? "검색 결과가 없어요." : "아직 넣은 단어가 없어요.<br>문제 풀다 모르는 단어를 위에 적어 두세요.") + '</p>';
+    return;
+  }
+  box.innerHTML = '<ul class="list">' + list.map(x =>
+    '<li class="' + (x.known ? "is-known" : "") + '"><span class="w">' + esc(x.w) + '</span>' +
+    '<span class="m">' + esc(x.m) + (x.note ? '<small class="note">' + esc(x.note) + '</small>' : '') + '</span>' +
+    '<button data-k="' + x.id + '">' + (x.known ? "외움 취소" : "외움") + '</button>' +
+    '<button data-d="' + x.id + '">삭제</button></li>'
+  ).join("") + '</ul>';
+  box.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const x = my.find(y => y.id === b.dataset.k); x.known = !x.known; saveMy(); drawMyList(); });
+  box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => {
+    const x = my.find(y => y.id === b.dataset.d);
+    if (!confirm("‘" + x.w + "’ 단어를 지울까요?")) return;
+    my = my.filter(y => y.id !== x.id); saveMy(); renderMy();
+  });
+}
+
+function renderMyCards() {
+  const v = $("#view");
+  if (!my.length) { v.innerHTML = '<p class="empty">‘추가·목록’에서 단어를 먼저 넣어 주세요.</p>'; return; }
+  if (!st.deck) { const un = my.filter(x => !x.known); st.deck = shuffle(un.length ? un : my); st.i = 0; st.flipped = false; }
+  const d = st.deck;
+  if (st.i >= d.length) {
+    const left = my.filter(x => !x.known).length;
+    v.innerHTML = '<div class="result"><div class="score">' + d.length + '<small>장 완료</small></div>' +
+      '<p>아직 못 외운 단어 ' + left + '개</p><div class="row"><button class="btn primary" id="again">다시 돌리기</button></div></div>';
+    $("#again").onclick = () => { st = {}; renderMyCards(); };
+    return;
+  }
+  const c = d[st.i];
+  const face = st.flipped
+    ? '<div class="meaning">' + esc(c.m) + '</div>' + (c.note ? '<div class="tip">' + esc(c.note) + '</div>' : '')
+    : '<div class="word">' + esc(c.w) + '</div><div class="hint">눌러서 뜻 보기</div>';
+  v.innerHTML =
+    '<div class="card flip-in" id="card" tabindex="0" role="button" aria-label="카드 뒤집기">' +
+      '<span class="count">' + (st.i + 1) + ' / ' + d.length + '</span>' + face +
+    '</div>' +
+    '<div class="row"><button class="btn red" id="dunno">몰라요</button><button class="btn primary" id="know">알아요</button></div>';
+  const flip = () => { st.flipped = !st.flipped; renderMyCards(); };
+  $("#card").onclick = flip;
+  $("#card").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } };
+  const next = known => { c.known = known; saveMy(); st.i++; st.flipped = false; renderMyCards(); };
+  $("#dunno").onclick = () => next(false);
+  $("#know").onclick = () => next(true);
+}
+
+function renderMyQuiz() {
+  const v = $("#view");
+  if (my.length < 4) { v.innerHTML = '<p class="empty">뜻 고르기는 단어가 4개 이상 있어야 해요.<br>지금 ' + my.length + '개예요.</p>'; return; }
+  if (!st.qs) {
+    st.qs = shuffle(my).slice(0, Math.min(10, my.length)).map(t => {
+      const opts = shuffle([t, ...shuffle(my.filter(x => x.id !== t.id)).slice(0, 3)]);
+      return { t: t, opts: opts, a: opts.indexOf(t) };
+    });
+    st.i = 0; st.pick = null; st.wrong = [];
+  }
+  if (st.i >= st.qs.length) return renderResult(st.qs.length, st.wrong.map(t => [t.w, t.m]), () => { st = {}; renderMyQuiz(); });
+  const q = st.qs[st.i];
+  let html = '<div class="q-head"><span>' + (st.i + 1) + ' / ' + st.qs.length + '</span><span>내 단어</span></div>' +
+    '<p class="q-prompt big">' + esc(q.t.w) + '</p><div class="opts">';
+  q.opts.forEach((o, k) => {
+    let cls = "opt";
+    if (st.pick !== null) { if (k === q.a) cls += " correct"; else if (k === st.pick) cls += " wrong"; }
+    html += '<button class="' + cls + '" data-k="' + k + '"' + (st.pick !== null ? ' disabled' : '') + '><span class="bubble">' + MARKS[k] + '</span><span>' + esc(o.m) + (st.pick !== null ? '<span class="om">' + esc(o.w) + '</span>' : '') + '</span></button>';
+  });
+  html += '</div>';
+  if (st.pick !== null) {
+    html += '<div class="explain"><b>' + (st.pick === q.a ? "정답이에요." : "정답은 " + MARKS[q.a] + "번이에요.") + '</b>' + esc(q.t.w) + ' — ' + esc(q.t.m) + (q.t.note ? '<br>' + esc(q.t.note) : '') + '</div>' +
+      '<div class="row"><button class="btn primary" id="next">' + (st.i + 1 < st.qs.length ? "다음 문제" : "결과 보기") + '</button></div>';
+  }
+  v.innerHTML = html;
+  v.querySelectorAll(".opt").forEach(b => b.onclick = () => {
+    st.pick = +b.dataset.k;
+    if (st.pick !== q.a) { st.wrong.push(q.t); q.t.known = false; saveMy(); }
+    renderMyQuiz();
+  });
+  if (st.pick !== null) $("#next").onclick = () => { st.i++; st.pick = null; renderMyQuiz(); };
+}
+
 function render() {
-  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === tab));
+  if (mode === "my") return renderMy();
+  document.querySelectorAll("#bookNav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === tab));
   ({ all: renderAll, cards: renderCards, meaning: renderMeaning, blank: renderBlank, checked: renderChecked })[tab]();
 }
 
@@ -537,16 +702,20 @@ function setDay(d) {
 const sel = $("#daySel");
 DAY_KEYS.forEach(d => { const o = document.createElement("option"); o.value = d; o.textContent = "DAY " + d; sel.appendChild(o); });
 sel.onchange = () => setDay(sel.value);
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => { tab = b.dataset.tab; st = {}; render(); });
+document.querySelectorAll("#bookNav button").forEach(b => b.onclick = () => { tab = b.dataset.tab; st = {}; render(); });
 $("#resetBtn").onclick = () => {
   if (!confirm("DAY " + day + "의 외운 단어·체크 기록을 지울까요?")) return;
   known.clear(); checked.clear(); save("known", known); save("checked", checked); st = {}; meter(); render();
 };
 
+document.querySelectorAll(".modes button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+document.querySelectorAll("#myNav button").forEach(b => b.onclick = () => { myTab = b.dataset.my; st = {}; render(); });
+
 let last = null;
 try { last = localStorage.getItem("toeic-voca:lastDay"); } catch (e) {}
 if (last && DAYS[last]) sel.value = last;
 setDay(sel.value);
+try { if (localStorage.getItem("toeic-voca:mode") === "my") setMode("my"); } catch (e) {}
 </script>
 </body>
 </html>
